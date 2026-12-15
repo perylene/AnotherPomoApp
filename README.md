@@ -1,4 +1,4 @@
-<p align="center"><img src="Resources/AppIcon.svg" width="84" alt=""></p>
+<p align="center"><img src="Screenshots/AppIcon.png" width="84" alt=""></p>
 <h1 align="center">AnotherPomoApp</h1>
 <p align="center">A native Pomodoro timer for the macOS menu bar.</p>
 <p align="center">
