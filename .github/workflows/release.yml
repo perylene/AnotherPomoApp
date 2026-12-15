@@ -3,17 +3,14 @@ name: Release AnotherPomoApp 1.0.0
   workflow_dispatch:
   push:
     branches: [main]
+    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: >-
-      github.repository == 'perylene/AnotherPomoApp' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       github.event.head_commit.message == 'Enable manual publishing and build release v1.0.0')
+    if: github.repository == 'perylene/AnotherPomoApp' && github.ref == 'refs/heads/main'
     concurrency: release-v1.0.0
     runs-on: macos-26
     timeout-minutes: 15
@@ -21,12 +18,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check for an existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Test and build the Apple silicon disk image
+        if: github.event_name == 'workflow_dispatch' && steps.check.outputs.exists != 'true'
         run: |
           test "$(uname -m)" = arm64
           swift test -Xswiftc -warnings-as-errors
           sh Scripts/make-dmg.sh
       - name: Publish the verified disk image and checksum
+        if: github.event_name == 'workflow_dispatch' && steps.check.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,3 +46,13 @@ jobs:
           sed '1,/^## 1.0.0$/d' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
           gh release create v1.0.0 build/AnotherPomoApp-1.0-arm64.dmg build/SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "AnotherPomoApp 1.0.0" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Verify published downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir downloads
+          gh release download v1.0.0 -D downloads -p AnotherPomoApp-1.0-arm64.dmg -p SHA256SUMS.txt
+          cd downloads
+          shasum -a 256 AnotherPomoApp-1.0-arm64.dmg | diff - SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          hdiutil verify AnotherPomoApp-1.0-arm64.dmg
