@@ -3,21 +3,27 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>ru</string>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+    </array>
+    <key>CFBundleIconFile</key>
+    <string>AppIconV7</string>
     <key>CFBundleExecutable</key>
-    <string>PomoMenuBar</string>
+    <string>AnotherPomoApp</string>
     <key>CFBundleIdentifier</key>
     <string>local.pomo.menu-bar</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Pomo</string>
+    <string>AnotherPomoApp</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>8</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
 </dict>

@@ -2,12 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "PomoMenuBar",
+    name: "AnotherPomoApp",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "PomoMenuBar", targets: ["PomoMenuBar"])
+        .executable(name: "AnotherPomoApp", targets: ["AnotherPomoApp"])
     ],
     targets: [
-        .executableTarget(name: "PomoMenuBar")
+        .executableTarget(name: "AnotherPomoApp"),
+        .testTarget(name: "AnotherPomoAppTests", dependencies: ["AnotherPomoApp"])
     ]
 )

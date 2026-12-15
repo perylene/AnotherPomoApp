@@ -1,0 +1,36 @@
+name: Release AnotherPomoApp 1.0.0
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'perylene/AnotherPomoApp' && github.event.head_commit.message == 'Release AnotherPomoApp 1.0.0 for Apple silicon'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and build the Apple silicon disk image
+        run: |
+          test "$(uname -m)" = arm64
+          swift test -Xswiftc -warnings-as-errors
+          sh Scripts/make-dmg.sh
+      - name: Publish the verified disk image and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          **Requires Apple silicon and macOS 14 or later.**
+
+          Download the DMG and SHA256SUMS.txt. Verify the checksum, then drag AnotherPomoApp to Applications. This build has no Developer ID signature or Apple notarization. See the [installation instructions](https://github.com/perylene/AnotherPomoApp/blob/v1.0.0/README.md#install-from-a-dmg) for first launch.
+
+          EOF
+          sed '1,/^## 1.0.0$/d' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
+          gh release create v1.0.0 build/AnotherPomoApp-1.0-arm64.dmg build/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "AnotherPomoApp 1.0.0" --notes-file "$RUNNER_TEMP/notes.md"
