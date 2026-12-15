@@ -1,15 +1,20 @@
 name: Release AnotherPomoApp 1.0.0
-on:
+"on":
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.repository == 'perylene/AnotherPomoApp' && github.event.head_commit.message == 'Release AnotherPomoApp 1.0.0 for Apple silicon'
+    if: >-
+      github.repository == 'perylene/AnotherPomoApp' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.head_commit.message == 'Enable manual publishing and build release v1.0.0')
+    concurrency: release-v1.0.0
     runs-on: macos-26
     timeout-minutes: 15
     steps:
