@@ -56,3 +56,8 @@ jobs:
           shasum -a 256 AnotherPomoApp-1.0-arm64.dmg | diff - SHA256SUMS.txt
           cat SHA256SUMS.txt
           hdiutil verify AnotherPomoApp-1.0-arm64.dmg
+          mount="$(mktemp -d)"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" AnotherPomoApp-1.0-arm64.dmg
+          trap 'hdiutil detach -quiet "$mount"' EXIT
+          codesign --verify --strict "$mount/AnotherPomoApp.app"
+          cmp ../LICENSE "$mount/AnotherPomoApp.app/Contents/Resources/LICENSE"
