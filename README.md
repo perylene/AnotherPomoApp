@@ -6,15 +6,15 @@
 </p>
 
 <p align="center">
-  <img src="Screenshots/APA-ui.png" width="552" alt="AnotherPomoApp with a 25-minute Focus session ready to start">
+  <img src="Screenshots/APA-ui.png" width="552" alt="AnotherPomoApp with a two-minute break ready to start">
 </p>
 
 <details>
 <summary>More screenshots</summary>
 
 <p align="center">
-  <img src="Screenshots/Settings.png" width="40%" alt="Settings for timer durations and automatic switching">
-  <img src="Screenshots/Statistics.png" width="48%" alt="Statistics with recent sessions and all-time totals">
+  <img src="Screenshots/Settings.png" width="40%" alt="Settings for session lengths, timer behavior and sound">
+  <img src="Screenshots/Statistics.png" width="48%" alt="All-time totals and recent sessions grouped by day">
 </p>
 
 </details>
