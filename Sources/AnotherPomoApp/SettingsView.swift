@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var closeWindowOnStart = true
     @State private var playSoundOnCompletion = false
     @State private var longBreak = LongBreakSettings()
-    @State private var switching = ModeSwitching()
+    @State private var behavior = EndBehavior.wait
     @State private var launchAtLogin = false
     @State private var originalLoginSetting = false
     @State private var loginError: String?
@@ -18,8 +18,27 @@ struct SettingsView: View {
         presets.contains { $0.minutes < 1 } || (longBreak.enabled && !longBreak.isValid)
     }
 
+    private var hasChanges: Bool {
+        presets.map(\.minutes) != timer.presets.map(\.minutes) ||
+        longBreak != timer.longBreakSettings || behavior != EndBehavior(timer.switching) ||
+        closeWindowOnStart != timer.closeWindowOnStart ||
+        playSoundOnCompletion != timer.playSoundOnCompletion || launchAtLogin != originalLoginSetting
+    }
+
+    private var breakHint: String {
+        let interval = longBreak.interval == 1 ? "each focus session" : "every \(longBreak.interval) focus sessions"
+        return "Take a \(longBreak.minutes)-minute break after \(interval)."
+    }
+
+    private func durationError(_ name: String) -> some View {
+        Text("Set \(name) to at least 1 minute.")
+            .font(.caption)
+            .foregroundStyle(.red)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Settings")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
 
@@ -31,32 +50,28 @@ struct SettingsView: View {
                             .frame(width: 60, alignment: .leading)
                         DurationPicker(totalMinutes: $preset.minutes)
                     }
+                    if preset.minutes == 0 { durationError(preset.name) }
                 }
             }
             .padding(14)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 12) {
-                Toggle(isOn: $switching.enabled) {
-                    settingLabel("Auto-switch modes", "Switch between Focus and Break when a timer ends.")
-                }
-                if switching.enabled {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Picker("Next timer", selection: $switching.automaticStart) {
-                            Text("Manual").tag(false)
-                            Text("Automatic").tag(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("When a timer ends").fontWeight(.medium)
+                    Picker("When a timer ends", selection: $behavior) {
+                        ForEach(EndBehavior.allCases, id: \.self) { value in
+                            Text(value.rawValue).tag(value)
                         }
-                        .pickerStyle(.segmented)
-                        Text(switching.automaticStart
-                             ? "Timers repeat until you press Stop."
-                             : "Start each timer when you’re ready.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
-                    .padding(.leading, 14)
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(behavior.description).font(.caption).foregroundStyle(.secondary)
                 }
+
                 Toggle(isOn: $longBreak.enabled) {
-                    settingLabel("Long breaks", "Take a longer break after a set number of Focus sessions.")
+                    settingLabel("Long breaks", longBreak.isValid ? breakHint : "Choose a long break duration.")
                 }
                 if longBreak.enabled {
                     VStack(spacing: 10) {
@@ -65,12 +80,13 @@ struct SettingsView: View {
                                 "After every \(longBreak.interval) focus sessions")
                         }
                         DurationPicker(totalMinutes: $longBreak.minutes)
+                        if !longBreak.isValid { durationError("Long Break") }
                     }
                     .padding(12)
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
                 }
                 Toggle(isOn: $closeWindowOnStart) {
-                    settingLabel("Close window on start", "Hide the window when you start a timer.")
+                    settingLabel("Hide window on start", "The countdown stays in the menu bar.")
                 }
                 HStack(spacing: 10) {
                     Text("Play sound on completion")
@@ -78,8 +94,7 @@ struct SettingsView: View {
                     Button {
                         timer.playCompletionSound()
                     } label: {
-                        Image(systemName: "speaker.wave.2")
-                            .frame(width: 22, height: 22)
+                        Label("Preview", systemImage: "play.fill").font(.caption)
                     }
                     .buttonStyle(.borderless)
                     .help("Preview sound")
@@ -101,20 +116,14 @@ struct SettingsView: View {
             }
             .toggleStyle(.switch)
 
-            Spacer()
             HStack {
-                if hasInvalidDuration {
-                    Text("Minimum duration is 1 min.")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     guard saveLoginSetting() else { return }
                     timer.updatePresets(presets)
-                    timer.updateSwitching(switching)
+                    timer.updateSwitching(behavior.switching)
                     if !longBreak.enabled && !longBreak.isValid {
                         longBreak.minutes = timer.longBreakSettings.minutes
                     }
@@ -125,20 +134,21 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(hasInvalidDuration)
+                .disabled(hasInvalidDuration || !hasChanges)
             }
-            Text("AnotherPomoApp © \(String(Calendar.current.component(.year, from: Date()))) · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+            Text("AnotherPomoApp © \(String(Calendar.current.component(.year, from: Date()))) · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1")")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .offset(y: 8)
+                .padding(.top, 10)
         }
-        .padding(28)
+        .padding([.horizontal, .top], 24)
+        .padding(.bottom, 14)
         .frame(width: 410)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             presets = timer.presets
-            switching = timer.switching
+            behavior = EndBehavior(timer.switching)
             longBreak = timer.longBreakSettings
             closeWindowOnStart = timer.closeWindowOnStart
             playSoundOnCompletion = timer.playSoundOnCompletion

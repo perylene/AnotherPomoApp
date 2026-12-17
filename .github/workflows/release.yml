@@ -1,63 +1,66 @@
-name: Release AnotherPomoApp 1.0.0
+name: Release AnotherPomoApp 1.1.0
 "on":
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/release.yml]
+    paths: [Resources/Info.plist, .github/workflows/release.yml]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.repository == 'perylene/AnotherPomoApp' && github.ref == 'refs/heads/main'
-    concurrency: release-v1.0.0
+    if: >-
+      github.repository == 'perylene/AnotherPomoApp' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release AnotherPomoApp 1.1.0')
+    concurrency: release-v1.1.0
     runs-on: macos-26
     timeout-minutes: 15
+    env:
+      TAG: v1.1.0
+      DMG: AnotherPomoApp-1.1-arm64.dmg
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check for an existing release
+      - name: Check version and existing release
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.0.0; then
+          test "$(uname -m)" = arm64
+          test "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = 1.1
+          test "$(plutil -extract CFBundleIdentifier raw Resources/Info.plist)" = local.pomo.menu-bar
+          if gh release view "$TAG"; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Test and build the Apple silicon disk image
-        if: github.event_name == 'workflow_dispatch' && steps.check.outputs.exists != 'true'
+      - name: Run tests and build the Apple silicon disk image
+        if: steps.check.outputs.exists != 'true'
         run: |
-          test "$(uname -m)" = arm64
           swift test -Xswiftc -warnings-as-errors
           sh Scripts/make-dmg.sh
-      - name: Publish the verified disk image and checksum
-        if: github.event_name == 'workflow_dispatch' && steps.check.outputs.exists != 'true'
+          sh Scripts/verify-dmg.sh build
+      - name: Publish the disk image and checksum
+        if: steps.check.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           **Requires Apple silicon and macOS 14 or later.**
 
-          Download the DMG and SHA256SUMS.txt. Verify the checksum, then drag AnotherPomoApp to Applications. This build has no Developer ID signature or Apple notarization. See the [installation instructions](https://github.com/perylene/AnotherPomoApp/blob/v1.0.0/README.md#install-from-a-dmg) for first launch.
+          Download the DMG and SHA256SUMS.txt. Verify the checksum and drag AnotherPomoApp to Applications. If you use 1.0, quit it first. Your settings and history carry over.
 
+          This build has no Developer ID signature or Apple notarization. See the [installation instructions](https://github.com/perylene/AnotherPomoApp/blob/v1.1.0/README.md#install-from-a-dmg).
+
+          ## What's new
           EOF
-          sed '1,/^## 1.0.0$/d' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
-          gh release create v1.0.0 build/AnotherPomoApp-1.0-arm64.dmg build/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "AnotherPomoApp 1.0.0" --notes-file "$RUNNER_TEMP/notes.md"
-      - name: Verify published downloads
+          awk '/^## 1[.]1[.]0$/ {copy=1; next} /^## / {copy=0} copy' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "build/$DMG" build/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "AnotherPomoApp 1.1.0" --notes-file "$RUNNER_TEMP/notes.md" --latest
+      - name: Check the published tag and downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir downloads
-          gh release download v1.0.0 -D downloads -p AnotherPomoApp-1.0-arm64.dmg -p SHA256SUMS.txt
-          cd downloads
-          shasum -a 256 AnotherPomoApp-1.0-arm64.dmg | diff - SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          hdiutil verify AnotherPomoApp-1.0-arm64.dmg
-          mount="$(mktemp -d)"
-          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" AnotherPomoApp-1.0-arm64.dmg
-          trap 'hdiutil detach -quiet "$mount"' EXIT
-          codesign --verify --strict "$mount/AnotherPomoApp.app"
-          cmp ../LICENSE "$mount/AnotherPomoApp.app/Contents/Resources/LICENSE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh release download "$TAG" -D downloads -p "$DMG" -p SHA256SUMS.txt
+          sh Scripts/verify-dmg.sh downloads

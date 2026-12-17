@@ -50,6 +50,17 @@ private struct Cycle: Codable {
     var longBreakDue: Bool {
         settings.enabled && focusCount >= settings.interval
     }
+
+    func afterCompletion(switching: Bool) -> Cycle {
+        var next = self
+        if selection == 0 && settings.enabled {
+            next.focusCount = focusCount % settings.interval + 1
+        } else if selection == 1 && longBreakDue {
+            next.focusCount = 0
+        }
+        if switching { next.selection = 1 - selection }
+        return next
+    }
 }
 
 @MainActor
@@ -70,12 +81,23 @@ final class PomodoroTimer: ObservableObject {
 
     // The second slot becomes a long break when due, including for Command-2.
     var modes: [Preset] {
+        var result = modes(for: cycle)
+        if let activePreset { result[cycle.selection] = activePreset }
+        return result
+    }
+
+    var nextPreset: Preset? {
+        guard switching.enabled, isRunning else { return nil }
+        let next = cycle.afterCompletion(switching: true)
+        return modes(for: next)[next.selection]
+    }
+
+    private func modes(for cycle: Cycle) -> [Preset] {
         var result = presets
         if cycle.longBreakDue {
             result[1].name = "Long Break"
             result[1].minutes = cycle.settings.minutes
         }
-        if let activePreset { result[cycle.selection] = activePreset }
         return result
     }
     @Published private(set) var presets: [Preset]
@@ -103,6 +125,21 @@ final class PomodoroTimer: ObservableObject {
     // Elapsed time includes sleep but is independent of changes to the wall clock.
     private var startInstant: ContinuousClock.Instant?
     private var plannedSeconds = 0
+    private(set) var sessionID: UUID?
+    private var lastCompletion: ContinuousClock.Instant?
+
+    // Ignore input aimed at a different session and clicks already in flight at expiry.
+    func acceptsPrimaryAction(for expected: UUID?, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard expected == sessionID else { return false }
+        if let lastCompletion, now < lastCompletion + .milliseconds(350) { return false }
+        return true
+    }
+
+    func projectedEnd(at now: ContinuousClock.Instant = .now, date: Date = Date()) -> Date? {
+        guard let startInstant, isRunning else { return nil }
+        let remaining = now.duration(to: startInstant + .seconds(plannedSeconds)).components
+        return date.addingTimeInterval(Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18)
+    }
 
     init(defaults: UserDefaults = .standard, historyURL: URL? = nil,
          soundPlayer: @escaping @MainActor () -> Void = PomodoroTimer.playGlass) {
@@ -149,15 +186,7 @@ final class PomodoroTimer: ObservableObject {
     }
 
     private func advanceCycle() {
-        if cycle.selection == 0 {
-            if cycle.settings.enabled {
-                cycle.focusCount = cycle.focusCount % cycle.settings.interval + 1
-            }
-            if switching.enabled { cycle.selection = 1 }
-        } else {
-            if cycle.longBreakDue { cycle.focusCount = 0 }
-            if switching.enabled { cycle.selection = 0 }
-        }
+        cycle = cycle.afterCompletion(switching: switching.enabled)
         save(cycle, key: cycleKey)
     }
 
@@ -169,6 +198,8 @@ final class PomodoroTimer: ObservableObject {
     }
 
     private func beginSession(_ preset: Preset, at now: Date, instant: ContinuousClock.Instant, automatic: Bool) {
+        sessionID = UUID()
+        if !automatic { lastCompletion = nil }
         do {
             activeID = try store?.begin(at: now, preset: preset, automatic: automatic)
         } catch { storageError = SessionStore.errorMessage(for: error) }
@@ -272,7 +303,10 @@ final class PomodoroTimer: ObservableObject {
         }
         activeID = nil
         activePreset = nil
-        if completed { advanceCycle() }
+        if completed {
+            lastCompletion = now
+            advanceCycle()
+        }
         if completed && !stopping && switching.enabled && switching.automaticStart {
             // Start one fresh session on wake, without logging cycles during sleep.
             beginSession(modes[selectedMode], at: Date(), instant: now, automatic: true)
@@ -296,6 +330,7 @@ final class PomodoroTimer: ObservableObject {
     }
 
     private func clearActiveTimer() {
+        sessionID = nil
         ticker?.cancel()
         ticker = nil
         isRunning = false

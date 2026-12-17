@@ -11,6 +11,19 @@ struct AnotherPomoApp: App {
         }
         .defaultSize(width: WindowConfigurator.contentSize.width, height: WindowConfigurator.contentSize.height)
         .windowResizability(.contentSize)
+        .commands {
+            CommandMenu("Timer") {
+                Button("Start Focus") { timer.startFromWindow(0) }
+                    .keyboardShortcut("1", modifiers: .command)
+                    .disabled(timer.isRunning)
+                Button("Start \(timer.modes[1].name)") { timer.startFromWindow(1) }
+                    .keyboardShortcut("2", modifiers: .command)
+                    .disabled(timer.isRunning)
+                Divider()
+                Button(timer.actionTitle) { timer.performPrimaryAction(expected: timer.sessionID) }
+                    .keyboardShortcut(.space, modifiers: [])
+            }
+        }
     }
 }
 

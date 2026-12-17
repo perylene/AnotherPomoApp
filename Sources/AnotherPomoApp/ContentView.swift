@@ -5,156 +5,143 @@ struct ContentView: View {
     @EnvironmentObject private var timer: PomodoroTimer
     @State private var isShowingSettings = false
     @State private var isShowingStats = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                lastSessionLabel
+            HStack(spacing: 4) {
+                contextLabel
                 Spacer()
-                HStack(spacing: 8) {
-                    ToolbarButton(symbol: "chart.bar.xaxis", help: "Statistics") {
-                        isShowingStats = true
-                    }
-                    ToolbarButton(symbol: "gearshape", help: "Settings") {
-                        isShowingSettings = true
-                    }
-                    .keyboardShortcut(",", modifiers: .command)
+                ToolbarButton(symbol: "chart.bar.xaxis", help: "Statistics") {
+                    isShowingStats = true
                 }
+                ToolbarButton(symbol: "gearshape", help: "Settings") {
+                    isShowingSettings = true
+                }
+                .keyboardShortcut(",", modifiers: .command)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 18)
+            .frame(height: 42)
+            .padding(.leading, 24)
+            .padding(.trailing, 16)
+            .padding(.top, 8)
 
-            Spacer(minLength: 6)
-
-            let modes = timer.modes
-            Text(timer.formatted(timer.isRunning
-                ? timer.remainingSeconds
-                : modes[timer.selectedMode].minutes * 60))
+            Text(timer.formatted(timer.isRunning ? timer.remainingSeconds : timer.chosen.minutes * 60))
                 .font(.system(size: 60, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-            Spacer(minLength: 8)
-            VStack(spacing: 8) {
-                Picker("Mode", selection: $timer.selectedMode) {
-                    ForEach(Array(modes.enumerated()), id: \.element.id) { index, preset in
-                        Text(preset.name).tag(index)
+                .frame(height: 88)
+            Group {
+                if timer.isRunning {
+                    let info = timer.upcoming
+                    VStack(spacing: 4) {
+                        Text(info.title).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        Text(info.detail).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    VStack(spacing: 6) {
+                        Picker("Mode", selection: $timer.selectedMode) {
+                            ForEach(Array(timer.modes.enumerated()), id: \.element.id) { index, preset in
+                                Text(preset.name).tag(index)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        HStack(spacing: 0) {
+                            Text("⌘1 to start").frame(maxWidth: .infinity)
+                            Text("⌘2 to start").frame(maxWidth: .infinity)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .disabled(timer.isRunning)
-                HStack(spacing: 0) {
-                    Text("⌘1")
-                        .frame(maxWidth: .infinity)
-                    Text("⌘2")
-                        .frame(maxWidth: .infinity)
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 42)
-            Spacer(minLength: 12)
-            Button(timer.closeWindowOnStart ? "Auto-close: On" : "Auto-close: Off") {
-                timer.updateCloseWindowOnStart(!timer.closeWindowOnStart)
+            .padding(.horizontal, 40)
+            .frame(height: 72)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: timer.isRunning)
+
+            let hideWindow = Binding(
+                get: { timer.closeWindowOnStart },
+                set: { timer.updateCloseWindowOnStart($0) }
+            )
+            let hideLabel = "Hide window on start"
+            HStack(spacing: 8) {
+                Text(hideLabel)
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
+                    .onTapGesture { hideWindow.wrappedValue.toggle() }
+                    .accessibilityHidden(true)
+                Toggle(hideLabel, isOn: hideWindow)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
             }
-            .buttonStyle(.plain)
-            .font(.caption2)
-            .foregroundStyle(Color.primary.opacity(timer.closeWindowOnStart ? 0.72 : 0.52))
-            .help("Toggle closing the window when a timer starts")
-            .padding(.bottom, 4)
+            .controlSize(.mini)
+            .tint(.gray)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .help("Keep the timer running in the menu bar")
+            .fixedSize()
+            .frame(height: 36)
             .disabled(timer.isRunning)
-            .accessibilityHidden(timer.isRunning)
             .opacity(timer.isRunning ? 0 : 1)
+            .accessibilityHidden(timer.isRunning)
+
+            let capturedSession = timer.sessionID
             Button {
-                guard !isShowingSettings, !isShowingStats,
-                      NSApp.keyWindow?.identifier?.rawValue == "pomo-main-window" else { return }
-                if timer.isRunning {
-                    timer.stop()
-                } else {
-                    startPreset(timer.modes[timer.selectedMode])
-                }
+                timer.performPrimaryAction(expected: capturedSession)
             } label: {
-                HStack(spacing: 10) {
-                    Text(timer.isRunning ? "Stop" : "Ready to start")
-                    Image(systemName: timer.isRunning ? "stop.fill" : "arrow.right")
-                        .font(.system(size: 15, weight: .semibold))
+                HStack(spacing: 8) {
+                    Image(systemName: timer.isRunning ? "stop.fill" : "play.fill")
+                        .font(.system(size: 14))
+                    Text(timer.actionTitle)
                 }
-                .font(.system(size: 23, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .frame(width: 196, height: 38)
+                .contentShape(Capsule())
             }
             .modifier(GlassControlStyle())
             .buttonBorderShape(.capsule)
-            .keyboardShortcut(.space, modifiers: [])
-            .help(timer.isRunning ? "Stop (Space)" : "Start (Space)")
+            .help("\(timer.actionTitle) (Space)")
+            .id(capturedSession)
+            .frame(height: 54)
             .padding(.bottom, 20)
-        }
-        .background {
-            Group {
-                Button("Start first mode") { startShortcut(0) }
-                    .keyboardShortcut("1", modifiers: .command)
-                Button("Start second mode") { startShortcut(1) }
-                    .keyboardShortcut("2", modifiers: .command)
-            }
-            .disabled(timer.isRunning || isShowingSettings || isShowingStats)
-            .opacity(0.001)
-            .frame(width: 0, height: 0)
-            .accessibilityHidden(true)
         }
         .background(.regularMaterial)
         .sheet(isPresented: $isShowingSettings) {
-            SettingsView()
-                .environmentObject(timer)
+            SettingsView().environmentObject(timer)
         }
         .sheet(isPresented: $isShowingStats) {
-            StatisticsView()
-                .environmentObject(timer)
+            StatisticsView().environmentObject(timer)
         }
     }
 
-    private var lastSessionLabel: some View {
+    @ViewBuilder private var contextLabel: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let last = timer.lastSession {
-                Text("Last: \(elapsedDescription(last.plannedSeconds))")
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(relativeTime(last.startedAt, now: context.date))
+            if let preset = timer.activePreset, let end = timer.projectedEnd() {
+                Text(preset.name).fontWeight(.medium)
+                Text("Ends at \(TimerText.clock(end))").foregroundStyle(.secondary)
+            } else if let last = timer.lastSession {
+                let recent = timer.history.first.flatMap { $0.startedAt == last.startedAt ? $0 : nil }
+                if let recent {
+                    let status = recent.status == .quit ? "stopped on quit" : recent.status.label.lowercased()
+                    Text("\(recent.presetName) \(status)")
+                        .fontWeight(.medium)
+                } else {
+                    Text("Last timer").fontWeight(.medium)
                 }
-            } else {
-                Text("No sessions yet")
-                Text("Just now").hidden()
+                TimelineView(.periodic(from: last.startedAt, by: 60)) { context in
+                    let duration = recent.map(TimerText.duration) ?? elapsedDescription(last.plannedSeconds)
+                    let started = TimerText.started(last.startedAt, now: context.date)
+                    Text(recent?.status == .interrupted ? "Duration unknown, \(started)" : "\(duration), \(started)")
+                }
+                .foregroundStyle(.secondary)
+            }
+            if let error = timer.storageError {
+                Label("Session history unavailable", systemImage: "exclamationmark.triangle")
+                    .help(error)
             }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.system(size: 12))
         .lineLimit(1)
-    }
-
-    private func relativeTime(_ date: Date, now: Date) -> String {
-        if abs(now.timeIntervalSince(date)) < 1 { return "Just now" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: date, relativeTo: now)
-    }
-
-    private func startPreset(_ preset: Preset) {
-        timer.start(preset)
-        if timer.closeWindowOnStart { hideMainWindowAfterTimerStart() }
-    }
-
-    private func startShortcut(_ index: Int) {
-        guard timer.presets.indices.contains(index), !timer.isRunning,
-              NSApp.keyWindow?.identifier?.rawValue == "pomo-main-window",
-              !isShowingSettings, !isShowingStats else { return }
-        startPreset(timer.modes[index])
-    }
-
-    private func hideMainWindowAfterTimerStart() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            guard timer.isRunning, let window = NSApp.windows.first(
-                where: { $0.identifier?.rawValue == "pomo-main-window" }
-            ) else { return }
-            window.orderOut(nil)
-        }
     }
 }
 
@@ -162,15 +149,18 @@ private struct ToolbarButton: View {
     let symbol: String
     let help: String
     let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .frame(width: 34, height: 34)
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 36, height: 36)
+                .background(.primary.opacity(hovered ? 0.09 : 0), in: Circle())
+                .contentShape(Rectangle())
         }
-        .modifier(GlassControlStyle())
-        .buttonBorderShape(.circle)
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .help(help)
         .accessibilityLabel(help)
     }
@@ -186,4 +176,3 @@ private struct GlassControlStyle: ViewModifier {
         }
     }
 }
-

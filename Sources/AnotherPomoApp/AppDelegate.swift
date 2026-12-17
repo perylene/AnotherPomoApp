@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var statusSubscription: AnyCancellable?
     private weak var timer: PomodoroTimer?
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         timer?.stop(quitting: true)
     }
 
@@ -42,31 +44,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self, selector: #selector(refreshAfterWake), name: NSWorkspace.didWakeNotification, object: nil
         )
 
-        statusSubscription = timer.$isRunning
-            .combineLatest(timer.$remainingSeconds, timer.$didFinish)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.isARepeat && event.charactersIgnoringModifiers == " " &&
+                NSApp.keyWindow?.identifier?.rawValue == "pomo-main-window" { return nil }
+            return event
+        }
+        statusSubscription = timer.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self, weak timer] isRunning, remainingSeconds, didFinish in
+            .sink { [weak self, weak timer] _ in
                 guard let self, let timer else { return }
-                self.updateStatusItem(
-                    isRunning: isRunning,
-                    remainingSeconds: remainingSeconds,
-                    didFinish: didFinish,
-                    timer: timer
-                )
+                self.updateStatusItem(timer)
             }
+        updateStatusItem(timer)
     }
 
-    private func updateStatusItem(
-        isRunning: Bool,
-        remainingSeconds: Int,
-        didFinish: Bool,
-        timer: PomodoroTimer
-    ) {
+    private func updateStatusItem(_ timer: PomodoroTimer) {
         guard let button = statusItem?.button else { return }
-
-        if isRunning || didFinish {
+        let hint = timer.menuHint
+        if button.toolTip != hint { button.toolTip = hint }
+        if timer.isRunning || timer.didFinish {
             button.image = nil
-            button.title = isRunning ? timer.formatted(remainingSeconds) : "Done"
+            button.title = timer.isRunning ? timer.formatted(timer.remainingSeconds) : "Done"
             button.imagePosition = .noImage
             statusItem?.length = statusItemWidth(for: button.title, font: button.font)
         } else {
@@ -124,4 +122,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+}
+
+extension PomodoroTimer {
+    func performPrimaryAction(expected: UUID?) {
+        guard NSApp.keyWindow?.identifier?.rawValue == "pomo-main-window",
+              acceptsPrimaryAction(for: expected) else { return }
+        if isRunning { stop() }
+        else { startFromWindow(selectedMode) }
+    }
+
+    func startFromWindow(_ index: Int) {
+        guard !isRunning, let window = NSApp.keyWindow,
+              window.identifier?.rawValue == "pomo-main-window",
+              window.attachedSheet == nil else { return }
+        start(modes[index])
+        guard closeWindowOnStart, let started = sessionID else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak window] in
+            guard self?.sessionID == started, window?.attachedSheet == nil else { return }
+            window?.orderOut(nil)
+        }
+    }
 }
