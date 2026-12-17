@@ -2,7 +2,7 @@
 <h1 align="center">AnotherPomoApp</h1>
 <p align="center">A native Pomodoro timer for the macOS menu bar.</p>
 <p align="center">
-  <strong><a href="https://github.com/perylene/AnotherPomoApp/releases/download/v1.1.0/AnotherPomoApp-1.1-arm64.dmg">Download for Apple silicon</a></strong> · <a href="#install-from-a-dmg">Installation</a> · <a href="https://github.com/perylene/AnotherPomoApp/releases/tag/v1.1.0">Release notes</a>
+  <strong><a href="https://github.com/perylene/AnotherPomoApp/releases/download/v1.1.0/AnotherPomoApp-1.1-arm64.dmg">Download for Apple silicon</a></strong> · <a href="#installation">Installation</a> · <a href="https://github.com/perylene/AnotherPomoApp/releases/tag/v1.1.0">Release notes</a>
 </p>
 
 <p align="center">
@@ -34,15 +34,17 @@ Start with 25 minutes of focus and a 5-minute break, or set your own durations i
 | ⌘2 | Start Break or Long Break when due |
 | ⌘, | Open Settings |
 
-## Install from a DMG
+## Installation
 
-The download requires a Mac with Apple silicon and macOS 14 or later. This build has no Developer ID signature or Apple notarization.
+Requires Apple silicon and macOS 14 or later.
 
-1. Download the DMG and [SHA256SUMS.txt](https://github.com/perylene/AnotherPomoApp/releases/download/v1.1.0/SHA256SUMS.txt) to the same folder. Run `shasum -a 256 -c SHA256SUMS.txt` there and check that the result is `OK`.
-2. Open the DMG, drag AnotherPomoApp to Applications, then launch it from there.
-3. If macOS cannot verify the developer and you trust the download, follow [Apple’s instructions for opening the app](https://support.apple.com/en-us/102445).
+1. [Download the DMG](https://github.com/perylene/AnotherPomoApp/releases/download/v1.1.0/AnotherPomoApp-1.1-arm64.dmg) and open it.
+2. Drag **AnotherPomoApp** to **Applications**.
+3. Open **AnotherPomoApp** from **Applications**.
 
-To update from 1.0, quit the app with ⌘Q and replace it in Applications. Your settings and session history carry over.
+**First launch**
+
+Apple hasn’t notarized this open-source app. If macOS can’t verify the developer and you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway**, then confirm with **Open**.
 
 ## Data and privacy
 
